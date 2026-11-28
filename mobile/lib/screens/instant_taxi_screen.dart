@@ -83,8 +83,10 @@ class _InstantTaxiScreenState extends State<InstantTaxiScreen> {
           .eq('id', userId!).single();
       if (!mounted) return;
       setState(() => _role = row['role']?.toString() ?? 'passenger');
+      // Register FCM for both sides: drivers receive new ride requests and
+      // passengers must be ready for ride-status notifications as well.
+      await TipCarPushService.initialize();
       if (_role == 'driver') {
-        await TipCarPushService.initialize();
         await _loadPresence();
         _watchDriverRequests();
       } else {
