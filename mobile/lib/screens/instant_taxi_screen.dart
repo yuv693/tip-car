@@ -278,7 +278,16 @@ class _InstantTaxiScreenState extends State<InstantTaxiScreen> {
         'status': 'pending',
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }, onConflict: 'request_id,driver_id');
-      if (mounted) setState(() => _message = 'Fare offer ₹${fare.toStringAsFixed(0)} sent. Passenger can compare offers.');
+      try {
+        final savedOffer = await db.from('ride_request_offers')
+            .select('id').eq('request_id', request['id'])
+            .eq('driver_id', userId!).single();
+        await db.functions.invoke('notify-passenger-offer',
+            body: {'offer_id': savedOffer['id']});
+      } catch (_) {
+        // The live offer remains visible in-app; push can be retried on a later offer.
+      }
+      if (mounted) setState(() => _message = 'Fare offer ₹${fare.toStringAsFixed(0)} sent. Passenger notified if push is enabled.');
     } catch (e) {
       if (mounted) setState(() => _message = 'Could not send fare offer: $e');
     } finally {
