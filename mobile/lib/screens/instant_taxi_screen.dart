@@ -44,6 +44,8 @@ class _InstantTaxiScreenState extends State<InstantTaxiScreen> {
   bool _busy = false;
   Map<String, dynamic>? _myRequest;
   Map<String, dynamic>? _activeRequest;
+  Map<String, dynamic>? _acceptedDriverDetails;
+  String? _acceptedDriverId;
   List<Map<String, dynamic>> _incoming = [];
   List<Map<String, dynamic>> _offers = [];
   StreamSubscription<List<Map<String, dynamic>>>? _offersStream;
@@ -200,6 +202,16 @@ class _InstantTaxiScreenState extends State<InstantTaxiScreen> {
       final active = rows.where((r) => !['completed','cancelled','expired']
           .contains(r['status'])).toList();
       setState(() => _myRequest = active.isEmpty ? null : active.first);
+      final assignedDriverId = _myRequest?['driver_id']?.toString();
+      if (_myRequest?['status'] == 'accepted' || _myRequest?['status'] == 'arrived' || _myRequest?['status'] == 'in_progress') {
+        if (assignedDriverId != null && assignedDriverId != _acceptedDriverId) {
+          _acceptedDriverId = assignedDriverId;
+          _loadAcceptedDriverDetails(assignedDriverId);
+        }
+      } else {
+        _acceptedDriverId = null;
+        _acceptedDriverDetails = null;
+      }
       final id = _myRequest?['id']?.toString();
       if (id != null) {
         _watchRequestLocation(id);
@@ -212,6 +224,22 @@ class _InstantTaxiScreenState extends State<InstantTaxiScreen> {
     }, onError: (Object e) {
       if (mounted) setState(() => _message = 'Ride updates unavailable: $e');
     });
+  }
+
+  Future<void> _loadAcceptedDriverDetails(String driverId) async {
+    try {
+      final results = await Future.wait([
+        db.from('profiles').select('full_name,phone').eq('id', driverId).maybeSingle(),
+        db.from('driver_presence').select('vehicle_name,vehicle_number').eq('driver_id', driverId).maybeSingle(),
+      ]);
+      if (!mounted || _acceptedDriverId != driverId) return;
+      setState(() => _acceptedDriverDetails = {
+        ...?results[0],
+        ...?results[1],
+      });
+    } catch (_) {
+      // Ride status and live GPS remain available if profile details cannot load.
+    }
   }
 
   void _watchRideOffers(String requestId) {
@@ -581,6 +609,16 @@ class _InstantTaxiScreenState extends State<InstantTaxiScreen> {
         const SizedBox(height: 6),
         Text('${request['pickup_label']} → ${request['destination_label']}'),
         Text(request['vehicle_type'] == 'bike' ? '🏍️ Bike Taxi' : '🚗 Car Taxi'),
+        if (_acceptedDriverDetails != null) ...[
+          const SizedBox(height: 8),
+          const Text('Assigned driver', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('Name: ${_acceptedDriverDetails!['full_name'] ?? 'Driver'}'),
+          if ((_acceptedDriverDetails!['phone'] ?? '').toString().isNotEmpty)
+            Text('Phone: ${_acceptedDriverDetails!['phone']}'),
+          Text('Vehicle: ${_acceptedDriverDetails!['vehicle_name'] ?? (request['vehicle_type'] == 'bike' ? 'Bike' : 'Car')}'),
+          if ((_acceptedDriverDetails!['vehicle_number'] ?? '').toString().isNotEmpty)
+            Text('Number: ${_acceptedDriverDetails!['vehicle_number']}'),
+        ],
         if (request['route_distance_km'] != null) Text('Route: ${request['route_distance_km']} km · ETA ${request['route_duration_minutes']} min'),
         if (request['estimated_fare'] != null) Text('Estimated fare: ₹${request['estimated_fare']}', style: const TextStyle(fontWeight: FontWeight.w800)),
         if (status == 'searching' || status == 'accepted')
