@@ -48,7 +48,7 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
           .order('created_at', ascending: false).limit(50);
       final reports = await _db.from('lost_found_reports')
           .select('id,booking_id,item_description,status,created_at')
-          .eq('reporter_id', user.id).order('created_at', ascending: false).limit(30);
+          .order('created_at', ascending: false).limit(30);
       final commissionRows = await _db.from('driver_commissions')
           .select('amount,status,booking_id,created_at')
           .eq('driver_id', user.id).order('created_at', ascending: false).limit(200);
@@ -253,6 +253,12 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
             if (_referralCode.isNotEmpty) SelectableText(_referralCode, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 2)),
             const Text('Referral tracking code only. No cash reward is promised or paid by this feature.'),
             const SizedBox(height: 8),
+            if (_referralCode.isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: () => Clipboard.setData(ClipboardData(text: _referralCode)),
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy referral code'),
+              ),
             OutlinedButton.icon(onPressed: _busy ? null : _createReferral, icon: const Icon(Icons.add_link), label: Text(_referralCode.isEmpty ? 'Create my referral code' : 'Create a new code')),
           ]),
           _section('My bookings — rate & lost property', Icons.receipt_long_outlined, [
