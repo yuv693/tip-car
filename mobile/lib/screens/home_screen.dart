@@ -1317,6 +1317,20 @@ class _HomeScreenState extends State<HomeScreen> {
           onPressed: loading ? null : search,
           child: const Text('Search rides'),
         ),
+        OutlinedButton.icon(
+          onPressed: loading ? null : () {
+            final previousFrom = from.text;
+            setState(() {
+              from.text = to.text;
+              to.text = previousFrom;
+              message = 'Return route selected. Search and book the return ride separately.';
+              rides = [];
+            });
+            search();
+          },
+          icon: const Icon(Icons.swap_horiz_rounded),
+          label: const Text('Find return journey'),
+        ),
         if (loading) const Center(child: CircularProgressIndicator()),
         ...rides.map((ride) {
           final driver = ride['driver_public_profile'] is Map ? Map<String, dynamic>.from(ride['driver_public_profile'] as Map) : <String, dynamic>{};
