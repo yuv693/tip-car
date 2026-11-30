@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -238,7 +239,7 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
               FilledButton.icon(onPressed: _busy ? null : _shareFamilyLocation, icon: const Icon(Icons.location_on), label: const Text('Start live family sharing'))
             else ...[
               SelectableText(_activeFamilyShareLink),
-              FilledButton.icon(onPressed: _busy ? null : () => GenUI.copy(_activeFamilyShareLink), icon: const Icon(Icons.copy), label: const Text('Copy tracking link')),
+              FilledButton.icon(onPressed: _busy ? null : () => Clipboard.setData(ClipboardData(text: _activeFamilyShareLink)), icon: const Icon(Icons.copy), label: const Text('Copy tracking link')),
               OutlinedButton.icon(onPressed: _busy ? null : _stopFamilyLocation, icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop live sharing')),
             ],
           ]),
