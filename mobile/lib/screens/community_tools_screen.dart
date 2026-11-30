@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/family_location_sharing_service.dart';
 
 class CommunityToolsScreen extends StatefulWidget {
   const CommunityToolsScreen({super.key});
@@ -20,6 +21,8 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
   bool _busy = false;
   String _message = '';
   String _referralCode = '';
+  String? _activeFamilyShareId;
+  String _activeFamilyShareLink = '';
   List<Map<String, dynamic>> _bookings = [];
   List<Map<String, dynamic>> _lostReports = [];
   List<Map<String, dynamic>> _earnings = [];
@@ -85,21 +88,50 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
       return;
     }
     setState(() { _busy = true; _message = ''; });
+    String? createdShareId;
     try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        throw Exception('Location permission is required.');
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+      final random = Random.secure();
+      final token = List.generate(48, (_) => chars[random.nextInt(chars.length)]).join();
+      final result = await _db.rpc('create_family_location_share', params: {'p_token': token});
+      createdShareId = result.toString();
+      await TipCarFamilyLocationService.start(createdShareId);
+      final link = 'https://yuv693.github.io/tip-car/track?token=${Uri.encodeComponent(token)}';
+      final uri = Uri(scheme: 'sms', path: phone, queryParameters: {
+        'body': 'Live Tip Car location (available for up to 24 hours): $link',
+      });
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        throw Exception('SMS app could not be opened. Share link: $link');
       }
-      final p = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)),
-      );
-      final link = 'https://maps.google.com/?q=${p.latitude},${p.longitude}';
-      final uri = Uri(scheme: 'sms', path: phone, queryParameters: {'body': 'My current Tip Car trip location: $link'});
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) throw Exception('SMS app could not be opened.');
-      if (mounted) setState(() => _message = 'SMS draft opened. Review and send it to your family.');
+      if (mounted) setState(() {
+        _activeFamilyShareId = createdShareId;
+        _activeFamilyShareLink = link;
+        _message = 'Live family tracking is active for up to 24 hours. Review and send the SMS link. Android shows a location-sharing notification.';
+      });
     } catch (e) {
-      if (mounted) setState(() => _message = 'Location sharing unavailable: $e');
+      if (createdShareId != null) {
+        try { await _db.rpc('stop_family_location_share', params: {'p_share_id': createdShareId}); } catch (_) {}
+        await TipCarFamilyLocationService.stopLocal();
+      }
+      if (mounted) setState(() => _message = 'Live family sharing could not start: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stopFamilyLocation() async {
+    final id = _activeFamilyShareId;
+    if (id == null) return;
+    setState(() { _busy = true; _message = ''; });
+    try {
+      await TipCarFamilyLocationService.stop(id);
+      if (mounted) setState(() {
+        _activeFamilyShareId = null;
+        _activeFamilyShareLink = '';
+        _message = 'Family live location sharing stopped.';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _message = 'Could not stop sharing: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -197,12 +229,18 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
       body: _loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          _section('Family safety location share', Icons.shield_outlined, [
-            const Text('Send your current GPS location to a family member by SMS. You review and send the message yourself.'),
+          _section('Family live safety tracking', Icons.shield_outlined, [
+            const Text('Create a private live-location link for your family. It updates while GPS and mobile data are on, expires after 24 hours, and can be stopped anytime.'),
             const SizedBox(height: 10),
             TextField(controller: _familyPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Family mobile number')),
             const SizedBox(height: 8),
-            FilledButton.icon(onPressed: _busy ? null : _shareFamilyLocation, icon: const Icon(Icons.location_on), label: const Text('Share my current location')),
+            if (_activeFamilyShareId == null)
+              FilledButton.icon(onPressed: _busy ? null : _shareFamilyLocation, icon: const Icon(Icons.location_on), label: const Text('Start live family sharing'))
+            else ...[
+              SelectableText(_activeFamilyShareLink),
+              FilledButton.icon(onPressed: _busy ? null : () => GenUI.copy(_activeFamilyShareLink), icon: const Icon(Icons.copy), label: const Text('Copy tracking link')),
+              OutlinedButton.icon(onPressed: _busy ? null : _stopFamilyLocation, icon: const Icon(Icons.stop_circle_outlined), label: const Text('Stop live sharing')),
+            ],
           ]),
           _section('Driver booking value & commission', Icons.account_balance_wallet_outlined, [
             Text('Booked fare value (all booking statuses): ₹${driverBookedValue.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700)),
