@@ -265,8 +265,10 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
                 Text('Booking: ${b['id']}'),
                 Text('Status: ${b['status']} · ₹${b['total_amount']}'),
                 Wrap(spacing: 8, children: [
-                  TextButton.icon(onPressed: () => _rateBooking(b), icon: const Icon(Icons.star_outline), label: const Text('Rate ride')),
-                  TextButton.icon(onPressed: () => _reportLostItem(b), icon: const Icon(Icons.search), label: const Text('Lost item')),
+                  if (b['status']?.toString() == 'completed')
+                    TextButton.icon(onPressed: () => _rateBooking(b), icon: const Icon(Icons.star_outline), label: const Text('Rate ride')),
+                  if (b['status']?.toString() == 'confirmed' || b['status']?.toString() == 'completed')
+                    TextButton.icon(onPressed: () => _reportLostItem(b), icon: const Icon(Icons.search), label: const Text('Lost item')),
                 ]),
               ])));
             }),
