@@ -16,6 +16,7 @@ import 'driver_benefits_screen.dart';
 import 'booking_history_screen.dart';
 import 'instant_taxi_screen.dart';
 import 'sos_screen.dart';
+import 'community_tools_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final bool configured;
@@ -781,6 +782,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _buildRidesTab(),
                         const BookingHistoryScreen(),
                         _buildProfileTab(),
+                        const CommunityToolsScreen(),
                       ][tab],
                     ),
                   ),
@@ -804,6 +806,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'My Rides'),
                   const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+                  const NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'More'),
                 ],
               )
             : null,
