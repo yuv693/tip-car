@@ -9,7 +9,7 @@ on:
       - '.github/workflows/flutter-mobile-check.yml'
       - 'docs/android-build-setup.md'
   push:
-    branches: [tipcarbus-starter]
+    branches: [tipcarbus-starter, tipcar-separate-driver-app]
     paths:
       - 'mobile/**'
       - 'supabase/**'
@@ -37,6 +37,31 @@ jobs:
           cp android/app/src/main/AndroidManifest.xml /tmp/tip-car-AndroidManifest.xml
           flutter create --platforms=android --project-name tip_car .
           cp /tmp/tip-car-AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("android/app")
+          app = next((p for p in [root / "build.gradle.kts", root / "build.gradle"] if p.exists()), None)
+          if app is None:
+              raise SystemExit("Could not locate generated app Gradle file")
+          content = app.read_text()
+          if app.suffix == ".kts":
+              content = content.replace(
+                  "compileOptions {",
+                  "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+                  1
+              )
+              if "coreLibraryDesugaring(" not in content:
+                  content += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+          else:
+              content = content.replace(
+                  "compileOptions {",
+                  "compileOptions {\n        coreLibraryDesugaringEnabled true",
+                  1
+              )
+              if "coreLibraryDesugaring " not in content:
+                  content += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+          app.write_text(content)
+          PY
       - name: Enable Google Services plugin when Firebase config is supplied
         run: |
           if [ -f mobile/android/app/google-services.json ]; then
