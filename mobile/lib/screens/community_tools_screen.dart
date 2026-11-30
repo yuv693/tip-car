@@ -190,6 +190,8 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
     final totalCommission = _earnings.fold<double>(0, (sum, row) => sum + (double.tryParse(row['amount']?.toString() ?? '') ?? 0));
     final activeCommission = _earnings.where((row) => row['status']?.toString() != 'reversed')
         .fold<double>(0, (sum, row) => sum + (double.tryParse(row['amount']?.toString() ?? '') ?? 0));
+    final driverBookedValue = _bookings.where((b) => b['r'] is Map && (b['r'] as Map)['driver_id']?.toString() == _userId)
+        .fold<double>(0, (sum, b) => sum + (double.tryParse(b['total_amount']?.toString() ?? '') ?? 0));
     return Scaffold(
       appBar: AppBar(title: const Text('Tip Car — More Features')),
       body: _loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(
@@ -202,11 +204,12 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
             const SizedBox(height: 8),
             FilledButton.icon(onPressed: _busy ? null : _shareFamilyLocation, icon: const Icon(Icons.location_on), label: const Text('Share my current location')),
           ]),
-          _section('Driver earnings & commission', Icons.account_balance_wallet_outlined, [
+          _section('Driver booking value & commission', Icons.account_balance_wallet_outlined, [
+            Text('Booked fare value (all booking statuses): ₹${driverBookedValue.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700)),
             Text('Commission records: ${_earnings.length}', style: const TextStyle(fontWeight: FontWeight.w700)),
             Text('Recorded commission total: ₹${totalCommission.toStringAsFixed(2)}'),
             Text('Net after reversed entries: ₹${activeCommission.toStringAsFixed(2)}'),
-            const Text('This is calculated from saved commission records; ride payouts are not processed by Tip Car.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+            const Text('Booked fare value is not confirmed cash income. Commission figures come from saved commission records; Tip Car does not process driver payouts.', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
           ]),
           _section('Referral code', Icons.card_giftcard_outlined, [
             if (_referralCode.isNotEmpty) SelectableText(_referralCode, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 2)),
