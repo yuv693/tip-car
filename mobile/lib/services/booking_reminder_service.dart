@@ -39,8 +39,8 @@ class TipCarBookingReminderService {
     final firstId = _id(bookingId, 1);
     final secondId = _id(bookingId, 2);
     if (!confirmed) {
-      await _plugin.cancel(id: firstId);
-      await _plugin.cancel(id: secondId);
+      await _plugin.cancel(firstId);
+      await _plugin.cancel(secondId);
       return;
     }
     final localDeparture = departure.toLocal();
@@ -50,7 +50,7 @@ class TipCarBookingReminderService {
     ];
     for (final reminder in reminders) {
       if (!reminder.time.isAfter(DateTime.now())) {
-        await _plugin.cancel(id: reminder.id);
+        await _plugin.cancel(reminder.id);
         continue;
       }
       await _plugin.zonedSchedule(
@@ -75,7 +75,7 @@ class TipCarBookingReminderService {
 
   static Future<void> cancelBooking(String bookingId) async {
     await initialize();
-    await _plugin.cancel(id: _id(bookingId, 1));
-    await _plugin.cancel(id: _id(bookingId, 2));
+    await _plugin.cancel(_id(bookingId, 1));
+    await _plugin.cancel(_id(bookingId, 2));
   }
 }
