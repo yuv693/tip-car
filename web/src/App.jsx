@@ -31,7 +31,7 @@ function FamilyTrackPage(){
   </section></main><footer>Tip Car · Keep this private link within your family.</footer></div>;
 }
 export default function App(){
- if(window.location.pathname.replace(/\\/$/,'').endsWith('/track')) return <FamilyTrackPage/>;
+ if(new URLSearchParams(window.location.search).get('track')==='1') return <FamilyTrackPage/>;
  const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[tab,setTab]=useState('search');
  const [email,setEmail]=useState(''),[otp,setOtp]=useState(''),[name,setName]=useState('');
  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[rides,setRides]=useState([]),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');
