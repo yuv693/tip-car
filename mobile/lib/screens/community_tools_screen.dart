@@ -97,7 +97,7 @@ class _CommunityToolsScreenState extends State<CommunityToolsScreen> {
       final result = await _db.rpc('create_family_location_share', params: {'p_token': token});
       createdShareId = result.toString();
       await TipCarFamilyLocationService.start(createdShareId);
-      final link = 'https://yuv693.github.io/tip-car/track?token=${Uri.encodeComponent(token)}';
+      final link = 'https://yuv693.github.io/tip-car/?track=1&token=${Uri.encodeComponent(token)}';
       final uri = Uri(scheme: 'sms', path: phone, queryParameters: {
         'body': 'Live Tip Car location (available for up to 24 hours): $link',
       });
