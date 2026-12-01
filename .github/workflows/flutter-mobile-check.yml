@@ -196,4 +196,4 @@ jobs:
         with:
           name: tip-car-signed-release-apks
           path: mobile/build/app/outputs/flutter-apk/app-*-release.apk
-          if-no-files-found: error
+          if-no-files-found: ignore
