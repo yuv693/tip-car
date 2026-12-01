@@ -20,11 +20,18 @@ class _DriverBenefitsScreenState extends State<DriverBenefitsScreen> {
   bool loading = false;
   String notice = '';
   List<Map<String, dynamic>> matches = [];
+  final payoutUpi = TextEditingController();
+  double availablePayout = 0;
+  double requestedPayout = 0;
+  double paidPayout = 0;
+  List<Map<String, dynamic>> payoutRequests = [];
+  bool payoutLoading = false;
 
   @override
   void initState() {
     super.initState();
     _loadBenefits();
+    _loadPayouts();
   }
 
   Future<void> _loadBenefits() async {
@@ -41,6 +48,77 @@ class _DriverBenefitsScreenState extends State<DriverBenefitsScreen> {
       });
     } catch (e) {
       if (mounted) setState(() => notice = 'Benefits data is not available yet. Apply the driver-benefits SQL migration in Supabase.');
+    }
+  }
+
+
+  Future<void> _loadPayouts() async {
+    if (!widget.configured || Supabase.instance.client.auth.currentUser == null) return;
+    final userId = Supabase.instance.client.auth.currentUser!.id;
+    setState(() => payoutLoading = true);
+    try {
+      final db = Supabase.instance.client;
+      final method = await db.from('driver_payout_methods')
+          .select('upi_id').eq('driver_id', userId).maybeSingle();
+      final ledger = await db.from('driver_earning_ledger')
+          .select('gross_amount,status').eq('driver_id', userId);
+      final requests = await db.from('driver_payout_requests')
+          .select('id,amount,status,payout_destination,requested_at,payment_reference,rejection_reason')
+          .eq('driver_id', userId).order('requested_at', ascending: false).limit(20);
+      double sumStatus(String status) => (ledger as List)
+          .where((e) => e['status'] == status)
+          .fold<double>(0, (sum, e) => sum + ((e['gross_amount'] as num?)?.toDouble() ?? 0));
+      if (!mounted) return;
+      setState(() {
+        payoutUpi.text = method?['upi_id']?.toString() ?? '';
+        availablePayout = sumStatus('available');
+        requestedPayout = sumStatus('requested');
+        paidPayout = sumStatus('paid');
+        payoutRequests = List<Map<String, dynamic>>.from(requests);
+      });
+    } catch (e) {
+      if (mounted) setState(() => notice = 'Payout information could not load: $e');
+    } finally {
+      if (mounted) setState(() => payoutLoading = false);
+    }
+  }
+
+  Future<void> _savePayoutMethod() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final upi = payoutUpi.text.trim();
+    if (user == null || upi.isEmpty || !upi.contains('@')) {
+      setState(() => notice = 'Enter a valid UPI ID, for example name@bank.');
+      return;
+    }
+    try {
+      await Supabase.instance.client.from('driver_payout_methods').upsert({
+        'driver_id': user.id,
+        'method': 'upi',
+        'upi_id': upi,
+      }, onConflict: 'driver_id');
+      if (mounted) {
+        setState(() => notice = 'UPI payout ID saved securely.');
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('UPI payout ID saved.')));
+      }
+      await _loadPayouts();
+    } catch (e) {
+      if (mounted) setState(() => notice = 'Could not save UPI ID: $e');
+    }
+  }
+
+  Future<void> _requestPayout() async {
+    try {
+      final requestId = await Supabase.instance.client.rpc('request_driver_payout');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Payout request submitted: $requestId')),
+        );
+      }
+      await _loadPayouts();
+    } catch (e) {
+      if (mounted) {
+        setState(() => notice = e.toString().replaceFirst('Exception: ', ''));
+      }
     }
   }
 
@@ -74,6 +152,7 @@ class _DriverBenefitsScreenState extends State<DriverBenefitsScreen> {
   void dispose() {
     from.dispose();
     to.dispose();
+    payoutUpi.dispose();
     super.dispose();
   }
 
@@ -215,12 +294,81 @@ class _DriverBenefitsScreenState extends State<DriverBenefitsScreen> {
                 child: Text('New scheduled bookings and booking confirmations are paused while commission is due. Tip Car has not configured an in-app commission payment gateway or published payment instructions. Contact Tip Car admin for the approved payment method and reference; only an admin can verify the payment and clear the due balance. A UPI screenshot or opening a payment app is not proof of payment.', style: TextStyle(color: Color(0xff8a4b08), height: 1.45, fontWeight: FontWeight.w600)),
               ),
             ),
+
+          const SizedBox(height: 18),
+          _sectionTitle('DRIVER PAYOUTS'),
+          Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('UPI payout account', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                const SizedBox(height: 6),
+                const Text('Save your UPI ID. Tip Car can request a payout only for online fares actually collected by Tip Car. Cash or direct-to-driver UPI rides are received by you directly and are not paid out again.', style: TextStyle(color: Color(0xff64718a), height: 1.4)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: payoutUpi,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'Your UPI ID', hintText: 'name@bank', prefixIcon: Icon(Icons.account_balance_wallet_outlined)),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: payoutLoading ? null : _savePayoutMethod,
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Save UPI ID'),
+                ),
+                const Divider(height: 26),
+                Row(children: [
+                  Expanded(child: _payoutMetric('Available', availablePayout)),
+                  Expanded(child: _payoutMetric('Requested', requestedPayout)),
+                  Expanded(child: _payoutMetric('Paid', paidPayout)),
+                ]),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: payoutLoading || availablePayout <= 0 ? null : _requestPayout,
+                    icon: const Icon(Icons.payments_outlined),
+                    label: const Text('Request available payout'),
+                    style: FilledButton.styleFrom(backgroundColor: blue, padding: const EdgeInsets.symmetric(vertical: 14)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text('Payout requests are reviewed by Tip Car admin. After the UPI transfer is actually sent, the admin records the UTR/reference and marks it paid.', style: TextStyle(color: Color(0xff77849a), fontSize: 12, height: 1.4)),
+                if (payoutRequests.isNotEmpty) ...[
+                  const Divider(height: 26),
+                  const Text('Recent payout requests', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ...payoutRequests.map((p) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      p['status'] == 'paid' ? Icons.check_circle : (p['status'] == 'rejected' ? Icons.cancel_outlined : Icons.hourglass_top),
+                      color: p['status'] == 'paid' ? Colors.green : (p['status'] == 'rejected' ? Colors.red : Colors.orange),
+                    ),
+                    title: Text('₹${p['amount']} · ${(p['status'] ?? '').toString().toUpperCase()}'),
+                    subtitle: Text(p['payment_reference']?.toString() ?? p['rejection_reason']?.toString() ?? p['requested_at']?.toString() ?? ''),
+                  )),
+                ],
+              ]),
+            ),
+          ),
+
           const SizedBox(height: 14),
           const Text('Route matching currently checks exact starting point and destination. Tip Car funds the insurance reward from its commission revenue. Private-car and commercial/taxi motor policies will be compared separately; no insurer or policy has been selected yet, and coverage will be confirmed before the reward is issued.', style: TextStyle(color: Color(0xff7b879b), fontSize: 12, height: 1.45)),
         ],
       ),
     );
   }
+
+  Widget _payoutMetric(String label, double value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(color: Color(0xff77849a), fontSize: 11)),
+      const SizedBox(height: 4),
+      Text('₹${value.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+    ],
+  );
 
   Widget _sectionTitle(String value) => Padding(
     padding: const EdgeInsets.only(left: 4, bottom: 8),
