@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'driver_payout_screen.dart';
+
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 const ink = Color(0xff090f20);
@@ -225,6 +227,22 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                 _StatCard(title: 'Completed Rides', value: '$completedRides', change: 'Successfully completed', icon: Icons.route_rounded, colors: const [Color(0xff9a61db), Color(0xff613b9c)]),
                 _StatCard(title: 'Commission', value: '₹${commissionTotal.toStringAsFixed(0)}', change: 'Net recorded · ₹20 per ride', icon: Icons.account_balance_wallet_rounded, colors: const [Color(0xffd18a35), Color(0xff89521e)]),
               ],
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const DriverPayoutScreen(),
+                )),
+                icon: const Icon(Icons.account_balance_wallet_rounded),
+                label: const Text('Manage driver payouts'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xff5478ff),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
             ),
             if (error.isNotEmpty) Container(margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xff4a2028), borderRadius: BorderRadius.circular(14)), child: Text(error, style: const TextStyle(color: Color(0xffffb5b5), fontSize: 12))),
             const SizedBox(height: 26),
