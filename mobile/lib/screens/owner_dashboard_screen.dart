@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'driver_payout_admin_screen.dart';
+
 class OwnerDashboardScreen extends StatefulWidget {
   const OwnerDashboardScreen({super.key});
 
@@ -48,6 +50,12 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  void _openPayouts() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const DriverPayoutAdminScreen(),
+    ));
   }
 
   Map<String, dynamic> _presence(String id) {
@@ -141,6 +149,16 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               Text('${drivers.length} registered drivers'),
             ])),
           ]))),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _openPayouts,
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              label: const Text('Manage driver payouts'),
+            ),
+          ),
+          const SizedBox(height: 12),
           TextField(controller: search, onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Search driver name or phone')),
           const SizedBox(height: 12),
           if (notice.isNotEmpty) Text(notice, style: const TextStyle(color: Colors.red)),
