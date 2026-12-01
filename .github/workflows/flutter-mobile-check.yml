@@ -135,6 +135,10 @@ jobs:
             --dart-define=SUPABASE_ANON_KEY=sb_publishable_vn72HbTxOfVmyJD2sRNQzg_UkNpdwsX
       - name: Build permanently signed release APK
         working-directory: mobile
+        env:
+          TIPCAR_KEY_ALIAS: ${{ secrets.TIPCAR_KEY_ALIAS }}
+          TIPCAR_STORE_PASSWORD: ${{ secrets.TIPCAR_STORE_PASSWORD }}
+          TIPCAR_KEY_PASSWORD: ${{ secrets.TIPCAR_KEY_PASSWORD }}
         run: |
           flutter build apk --release --split-per-abi \
             --dart-define=SUPABASE_URL=https://wrjddfpxhqhpvhdgpres.supabase.co \
