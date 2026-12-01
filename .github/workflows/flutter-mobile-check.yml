@@ -47,19 +47,19 @@ jobs:
           if app.suffix == ".kts":
               content = content.replace(
                   "compileOptions {",
-                  "compileOptions {\\n        isCoreLibraryDesugaringEnabled = true",
+                  "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
                   1
               )
               if "coreLibraryDesugaring(" not in content:
-                  content += '\\ndependencies {\\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\\n}\\n'
+                  content += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
           else:
               content = content.replace(
                   "compileOptions {",
-                  "compileOptions {\\n        coreLibraryDesugaringEnabled true",
+                  "compileOptions {\n        coreLibraryDesugaringEnabled true",
                   1
               )
               if "coreLibraryDesugaring " not in content:
-                  content += "\\ndependencies {\\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\\n}\\n"
+                  content += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
           app.write_text(content)
           PY
       - name: Enable Google Services plugin when Firebase config is supplied
@@ -74,26 +74,31 @@ jobs:
               raise SystemExit("Could not locate generated Android Gradle files")
           s = settings.read_text()
           if "com.google.gms.google-services" not in s:
-              line = '    id("com.google.gms.google-services") version "4.4.4" apply false\\n' if settings.suffix == ".kts" else '    id "com.google.gms.google-services" version "4.4.4" apply false\\n'
-              s = s.replace("plugins {\\n", "plugins {\\n" + line, 1)
+              line = '    id("com.google.gms.google-services") version "4.4.4" apply false\n' if settings.suffix == ".kts" else '    id "com.google.gms.google-services" version "4.4.4" apply false\n'
+              s = s.replace("plugins {\n", "plugins {\n" + line, 1)
               settings.write_text(s)
           a = app.read_text()
           if "com.google.gms.google-services" not in a:
-              line = '    id("com.google.gms.google-services")\\n' if app.suffix == ".kts" else '    id "com.google.gms.google-services"\\n'
-              a = a.replace("plugins {\\n", "plugins {\\n" + line, 1)
+              line = '    id("com.google.gms.google-services")\n' if app.suffix == ".kts" else '    id "com.google.gms.google-services"\n'
+              a = a.replace("plugins {\n", "plugins {\n" + line, 1)
               app.write_text(a)
           PY
           else
             echo "Firebase Android config not present; building with Realtime inbox fallback."
           fi
       - name: Configure permanent Tip Car release signing
-        if: ${{ secrets.TIPCAR_UPLOAD_KEYSTORE_BASE64 != '' && secrets.TIPCAR_KEY_ALIAS != '' && secrets.TIPCAR_STORE_PASSWORD != '' && secrets.TIPCAR_KEY_PASSWORD != '' }}
+        id: tipcar_signing
         env:
           TIPCAR_UPLOAD_KEYSTORE_BASE64: ${{ secrets.TIPCAR_UPLOAD_KEYSTORE_BASE64 }}
           TIPCAR_KEY_ALIAS: ${{ secrets.TIPCAR_KEY_ALIAS }}
           TIPCAR_STORE_PASSWORD: ${{ secrets.TIPCAR_STORE_PASSWORD }}
           TIPCAR_KEY_PASSWORD: ${{ secrets.TIPCAR_KEY_PASSWORD }}
         run: |
+          if [ -z "$TIPCAR_UPLOAD_KEYSTORE_BASE64" ] || [ -z "$TIPCAR_KEY_ALIAS" ] || [ -z "$TIPCAR_STORE_PASSWORD" ] || [ -z "$TIPCAR_KEY_PASSWORD" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Permanent signing secrets are not configured yet; skipping release APK."
+            exit 0
+          fi
           mkdir -p "$RUNNER_TEMP/tipcar-signing"
           echo "$TIPCAR_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tipcar-signing/tipcar-upload-key.jks"
           python3 - <<'PY'
@@ -115,7 +120,7 @@ jobs:
                   }
               }
               '''
-              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              s = s.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
               s = s.replace('''        release {
             signingConfig = signingConfigs.getByName("debug")
         }''', '''        release {
@@ -132,12 +137,13 @@ jobs:
                   }
               }
               """
-              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              s = s.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
               s = s.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.tipcarRelease", 1)
           if "tipcarRelease" not in s:
               raise SystemExit("Failed to attach Tip Car release signing config")
           app.write_text(s)
           PY
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Install dependencies
         working-directory: mobile
         run: flutter pub get
@@ -154,7 +160,7 @@ jobs:
             --dart-define=SUPABASE_URL=https://wrjddfpxhqhpvhdgpres.supabase.co \\
             --dart-define=SUPABASE_ANON_KEY=sb_publishable_vn72HbTxOfVmyJD2sRNQzg_UkNpdwsX
       - name: Build permanently signed release APK
-        if: ${{ secrets.TIPCAR_UPLOAD_KEYSTORE_BASE64 != '' && secrets.TIPCAR_KEY_ALIAS != '' && secrets.TIPCAR_STORE_PASSWORD != '' && secrets.TIPCAR_KEY_PASSWORD != '' }}
+        if: steps.tipcar_signing.outputs.ready == 'true'
         working-directory: mobile
         run: |
           flutter build apk --release --split-per-abi \\
@@ -181,7 +187,7 @@ jobs:
           path: mobile/build/app/outputs/flutter-apk/app-*-debug.apk
           if-no-files-found: error
       - name: Upload signed release APK
-        if: ${{ secrets.TIPCAR_UPLOAD_KEYSTORE_BASE64 != '' && secrets.TIPCAR_KEY_ALIAS != '' && secrets.TIPCAR_STORE_PASSWORD != '' && secrets.TIPCAR_KEY_PASSWORD != '' }}
+        if: steps.tipcar_signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: tip-car-signed-release-apks
