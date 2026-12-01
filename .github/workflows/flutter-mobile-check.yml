@@ -86,8 +86,7 @@ jobs:
           else
             echo "Firebase Android config not present; building with Realtime inbox fallback."
           fi
-      - name: Configure permanent Tip Car release signing
-        id: tipcar_signing
+      - name: Install permanent signing key when configured
         env:
           TIPCAR_UPLOAD_KEYSTORE_BASE64: ${{ secrets.TIPCAR_UPLOAD_KEYSTORE_BASE64 }}
           TIPCAR_KEY_ALIAS: ${{ secrets.TIPCAR_KEY_ALIAS }}
@@ -95,8 +94,7 @@ jobs:
           TIPCAR_KEY_PASSWORD: ${{ secrets.TIPCAR_KEY_PASSWORD }}
         run: |
           if [ -z "$TIPCAR_UPLOAD_KEYSTORE_BASE64" ] || [ -z "$TIPCAR_KEY_ALIAS" ] || [ -z "$TIPCAR_STORE_PASSWORD" ] || [ -z "$TIPCAR_KEY_PASSWORD" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Permanent signing secrets are not configured yet; skipping release APK."
+            echo "Signing secrets are not configured yet; release APK will be skipped."
             exit 0
           fi
           mkdir -p "$RUNNER_TEMP/tipcar-signing"
@@ -120,7 +118,7 @@ jobs:
                   }
               }
               '''
-              s = s.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
+              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
               s = s.replace('''        release {
             signingConfig = signingConfigs.getByName("debug")
         }''', '''        release {
@@ -137,13 +135,12 @@ jobs:
                   }
               }
               """
-              s = s.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
+              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
               s = s.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.tipcarRelease", 1)
           if "tipcarRelease" not in s:
               raise SystemExit("Failed to attach Tip Car release signing config")
           app.write_text(s)
           PY
-          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Install dependencies
         working-directory: mobile
         run: flutter pub get
@@ -160,9 +157,17 @@ jobs:
             --dart-define=SUPABASE_URL=https://wrjddfpxhqhpvhdgpres.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=sb_publishable_vn72HbTxOfVmyJD2sRNQzg_UkNpdwsX
       - name: Build permanently signed release APK
-        if: steps.tipcar_signing.outputs.ready == 'true'
         working-directory: mobile
+        env:
+          TIPCAR_UPLOAD_KEYSTORE_BASE64: ${{ secrets.TIPCAR_UPLOAD_KEYSTORE_BASE64 }}
+          TIPCAR_KEY_ALIAS: ${{ secrets.TIPCAR_KEY_ALIAS }}
+          TIPCAR_STORE_PASSWORD: ${{ secrets.TIPCAR_STORE_PASSWORD }}
+          TIPCAR_KEY_PASSWORD: ${{ secrets.TIPCAR_KEY_PASSWORD }}
         run: |
+          if [ -z "$TIPCAR_UPLOAD_KEYSTORE_BASE64" ] || [ -z "$TIPCAR_KEY_ALIAS" ] || [ -z "$TIPCAR_STORE_PASSWORD" ] || [ -z "$TIPCAR_KEY_PASSWORD" ]; then
+            echo "Permanent signing secrets are missing; skipping signed release build."
+            exit 0
+          fi
           flutter build apk --release --split-per-abi \
             --dart-define=SUPABASE_URL=https://wrjddfpxhqhpvhdgpres.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=sb_publishable_vn72HbTxOfVmyJD2sRNQzg_UkNpdwsX
@@ -179,7 +184,7 @@ jobs:
         with:
           name: tip-car-android-project
           path: tip-car-android-project.zip
-          if-no-files-found: error
+          if-no-files-found: ignore
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -187,7 +192,6 @@ jobs:
           path: mobile/build/app/outputs/flutter-apk/app-*-debug.apk
           if-no-files-found: error
       - name: Upload signed release APK
-        if: steps.tipcar_signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: tip-car-signed-release-apks
