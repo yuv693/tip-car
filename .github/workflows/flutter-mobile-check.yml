@@ -86,7 +86,7 @@ jobs:
           else
             echo "Firebase Android config not present; building with Realtime inbox fallback."
           fi
-      - name: Install permanent signing key when configured
+      - name: Configure permanent APK signing
         env:
           TIPCAR_UPLOAD_KEYSTORE_BASE64: ${{ secrets.TIPCAR_UPLOAD_KEYSTORE_BASE64 }}
           TIPCAR_KEY_ALIAS: ${{ secrets.TIPCAR_KEY_ALIAS }}
@@ -94,52 +94,29 @@ jobs:
           TIPCAR_KEY_PASSWORD: ${{ secrets.TIPCAR_KEY_PASSWORD }}
         run: |
           if [ -z "$TIPCAR_UPLOAD_KEYSTORE_BASE64" ] || [ -z "$TIPCAR_KEY_ALIAS" ] || [ -z "$TIPCAR_STORE_PASSWORD" ] || [ -z "$TIPCAR_KEY_PASSWORD" ]; then
-            echo "Signing secrets are not configured yet; release APK will be skipped."
-            exit 0
+            echo "Permanent signing secrets missing."
+            exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/tipcar-signing"
-          echo "$TIPCAR_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tipcar-signing/tipcar-upload-key.jks"
+          echo "$TIPCAR_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tipcar-upload-key.jks"
+          keytool -list -keystore "$RUNNER_TEMP/tipcar-upload-key.jks" -storepass "$TIPCAR_STORE_PASSWORD" -alias "$TIPCAR_KEY_ALIAS"
           python3 - <<'PY'
-          import os
           from pathlib import Path
           root = Path("mobile/android/app")
-          app = next((p for p in [root / "build.gradle.kts", root / "build.gradle"] if p.exists()), None)
-          if app is None:
-              raise SystemExit("Could not locate app Gradle file")
-          s = app.read_text()
-          if app.suffix == ".kts":
-              signing = '''
-              signingConfigs {
-                  create("tipcarRelease") {
-                      storeFile = file(System.getenv("RUNNER_TEMP") + "/tipcar-signing/tipcar-upload-key.jks")
-                      storePassword = System.getenv("TIPCAR_STORE_PASSWORD")
-                      keyAlias = System.getenv("TIPCAR_KEY_ALIAS")
-                      keyPassword = System.getenv("TIPCAR_KEY_PASSWORD")
-                  }
-              }
-              '''
-              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
-              s = s.replace('''        release {
-            signingConfig = signingConfigs.getByName("debug")
-        }''', '''        release {
-            signingConfig = signingConfigs.getByName("tipcarRelease")
-        }''', 1)
+          gradle = next((p for p in (root / "build.gradle.kts", root / "build.gradle") if p.exists()), None)
+          if gradle is None:
+              raise SystemExit("Android app Gradle file not found")
+          s = gradle.read_text()
+          if gradle.suffix == ".kts":
+              block = '    signingConfigs { create("tipcarRelease") { storeFile = file(System.getenv("RUNNER_TEMP") + "/tipcar-upload-key.jks"); storePassword = System.getenv("TIPCAR_STORE_PASSWORD"); keyAlias = System.getenv("TIPCAR_KEY_ALIAS"); keyPassword = System.getenv("TIPCAR_KEY_PASSWORD") } }\n'
+              s = s.replace("    buildTypes {", block + "    buildTypes {", 1)
+              s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("tipcarRelease")', 1)
           else:
-              signing = """
-              signingConfigs {
-                  tipcarRelease {
-                      storeFile file(System.getenv("RUNNER_TEMP") + "/tipcar-signing/tipcar-upload-key.jks")
-                      storePassword System.getenv("TIPCAR_STORE_PASSWORD")
-                      keyAlias System.getenv("TIPCAR_KEY_ALIAS")
-                      keyPassword System.getenv("TIPCAR_KEY_PASSWORD")
-                  }
-              }
-              """
-              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              block = '    signingConfigs { tipcarRelease { storeFile file(System.getenv("RUNNER_TEMP") + "/tipcar-upload-key.jks"); storePassword System.getenv("TIPCAR_STORE_PASSWORD"); keyAlias System.getenv("TIPCAR_KEY_ALIAS"); keyPassword System.getenv("TIPCAR_KEY_PASSWORD") } }\n'
+              s = s.replace("    buildTypes {", block + "    buildTypes {", 1)
               s = s.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.tipcarRelease", 1)
           if "tipcarRelease" not in s:
-              raise SystemExit("Failed to attach Tip Car release signing config")
-          app.write_text(s)
+              raise SystemExit("Could not apply permanent signing config")
+          gradle.write_text(s)
           PY
       - name: Install dependencies
         working-directory: mobile
@@ -158,16 +135,7 @@ jobs:
             --dart-define=SUPABASE_ANON_KEY=sb_publishable_vn72HbTxOfVmyJD2sRNQzg_UkNpdwsX
       - name: Build permanently signed release APK
         working-directory: mobile
-        env:
-          TIPCAR_UPLOAD_KEYSTORE_BASE64: ${{ secrets.TIPCAR_UPLOAD_KEYSTORE_BASE64 }}
-          TIPCAR_KEY_ALIAS: ${{ secrets.TIPCAR_KEY_ALIAS }}
-          TIPCAR_STORE_PASSWORD: ${{ secrets.TIPCAR_STORE_PASSWORD }}
-          TIPCAR_KEY_PASSWORD: ${{ secrets.TIPCAR_KEY_PASSWORD }}
         run: |
-          if [ -z "$TIPCAR_UPLOAD_KEYSTORE_BASE64" ] || [ -z "$TIPCAR_KEY_ALIAS" ] || [ -z "$TIPCAR_STORE_PASSWORD" ] || [ -z "$TIPCAR_KEY_PASSWORD" ]; then
-            echo "Permanent signing secrets are missing; skipping signed release build."
-            exit 0
-          fi
           flutter build apk --release --split-per-abi \
             --dart-define=SUPABASE_URL=https://wrjddfpxhqhpvhdgpres.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=sb_publishable_vn72HbTxOfVmyJD2sRNQzg_UkNpdwsX
@@ -184,16 +152,16 @@ jobs:
         with:
           name: tip-car-android-project
           path: tip-car-android-project.zip
-          if-no-files-found: ignore
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: tip-car-debug-apks
-          path: mobile/build/app/outputs/flutter-apk/app-*-debug.apk
           if-no-files-found: error
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
           name: tip-car-signed-release-apks
           path: mobile/build/app/outputs/flutter-apk/app-*-release.apk
-          if-no-files-found: ignore
+          if-no-files-found: error
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tip-car-debug-apks
+          path: mobile/build/app/outputs/flutter-apk/app-*-debug.apk
+          if-no-files-found: error
