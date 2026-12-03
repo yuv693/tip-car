@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - tipcarbus-starter
+      - tipcar-separate-driver-app
   workflow_dispatch:
 
 permissions:

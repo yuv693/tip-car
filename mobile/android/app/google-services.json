@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "263737004556",
+    "project_id": "tip-car-6b56f",
+    "storage_bucket": "tip-car-6b56f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:263737004556:android:d09806d02fd75ef6a2d429",
+        "android_client_info": {
+          "package_name": "com.example.tip_car"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC7HiRJukRCS6V-sHnVQbX_FibZzV3TPiU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

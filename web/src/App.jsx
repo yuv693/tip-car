@@ -1,7 +1,37 @@
 import React,{useEffect,useState} from 'react';
 import {supabase} from './lib/supabase';
 const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n||0);
+function FamilyTrackPage(){
+ const token=new URLSearchParams(window.location.search).get('token')||'';
+ const [location,setLocation]=useState(null),[message,setMessage]=useState('Loading secure live location…'),[checkedAt,setCheckedAt]=useState(null);
+ useEffect(()=>{
+  if(!token){setMessage('This tracking link is missing its secure token.');return;}
+  if(!supabase){setMessage('Live tracking is temporarily unavailable.');return;}
+  let active=true;
+  async function refresh(){
+   const {data,error}=await supabase.rpc('get_family_shared_location',{p_token:token});
+   if(!active)return;
+   if(error){setMessage('Could not load live location. Please try again.');return;}
+   const row=Array.isArray(data)?data[0]:data;
+   if(!row){setLocation(null);setMessage('This tracking link has expired or sharing was stopped.');return;}
+   if(row.active!==true){setLocation(null);setMessage('The person has stopped sharing this location.');return;}
+   setLocation(row);setMessage('Live location is active. Updates approximately every 10 seconds while GPS and data are available.');
+   setCheckedAt(new Date());
+  }
+  refresh();
+  const timer=window.setInterval(refresh,10000);
+  return()=>{active=false;window.clearInterval(timer)};
+ },[token]);
+ const mapUrl=location?'https://www.google.com/maps?q='+location.latitude+','+location.longitude:'#';
+ return <div className="shell"><header><div className="brand"><span className="logo">🚗</span><div><b>TIP CAR SAFETY</b><small>Private family location link</small></div></div><span className="tag">LIVE</span></header><main>
+  <section className="panel"><span className="eyebrow">FAMILY SAFETY</span><h2>Live location</h2><p>{message}</p>
+   {location&&<><div className="ride"><b>Current GPS position</b><p>{Number(location.latitude).toFixed(6)}, {Number(location.longitude).toFixed(6)}</p><small>Last GPS update: {new Date(location.updated_at).toLocaleString()}</small></div><a className="primary full" style={{display:'block',textAlign:'center',textDecoration:'none',marginTop:16}} href={mapUrl} target="_blank" rel="noreferrer">Open live position in Google Maps</a></>}
+   {checkedAt&&<small className="muted">Page checked: {checkedAt.toLocaleTimeString()}</small>}
+   <p className="muted">This private link expires after 24 hours or when the person sharing the location stops it. Location may pause if the phone loses GPS, internet, or background permission.</p>
+  </section></main><footer>Tip Car · Keep this private link within your family.</footer></div>;
+}
 export default function App(){
+ if(new URLSearchParams(window.location.search).get('track')==='1') return <FamilyTrackPage/>;
  const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[tab,setTab]=useState('search');
  const [email,setEmail]=useState(''),[otp,setOtp]=useState(''),[name,setName]=useState('');
  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[rides,setRides]=useState([]),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');

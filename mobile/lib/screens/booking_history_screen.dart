@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'live_ride_map_screen.dart';
+import '../services/booking_reminder_service.dart';
 
 class BookingHistoryScreen extends StatefulWidget {
   const BookingHistoryScreen({super.key});
@@ -28,10 +29,24 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     try {
       final rows = await db
           .from('bookings')
-          .select('id, ride_id, passenger_id, seats, total_amount, status, payment_status, created_at, rides(origin, destination, departure_at, vehicle_name, vehicle_type, driver_id)')
+          .select('id, ride_id, passenger_id, seats, total_amount, status, payment_status, created_at, pickup_stop_order, dropoff_stop_order, rides(origin, destination, departure_at, vehicle_name, vehicle_type, driver_id)')
           .order('created_at', ascending: false);
+      final loaded = List<Map<String, dynamic>>.from(rows);
+      for (final booking in loaded) {
+        final ride = booking['rides'] is Map
+            ? Map<String, dynamic>.from(booking['rides'] as Map)
+            : <String, dynamic>{};
+        final departure = DateTime.tryParse(ride['departure_at']?.toString() ?? '');
+        if (departure == null) continue;
+        await TipCarBookingReminderService.syncBooking(
+          bookingId: booking['id'].toString(),
+          route: '${ride['origin'] ?? 'Pickup'} → ${ride['destination'] ?? 'Destination'}',
+          departure: departure,
+          confirmed: booking['status']?.toString() == 'confirmed',
+        );
+      }
       if (!mounted) return;
-      setState(() => bookings = List<Map<String, dynamic>>.from(rows));
+      setState(() => bookings = loaded);
     } catch (error) {
       if (mounted) setState(() => notice = 'Could not load bookings: $error');
     } finally {
@@ -206,6 +221,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                                       builder: (_) => LiveRideMapScreen(
                                         rideId: booking['ride_id'].toString(),
                                         isDriver: isDriver,
+                                        pickupStopOrder: (booking['pickup_stop_order'] as num?)?.toInt(),
+                                        dropoffStopOrder: (booking['dropoff_stop_order'] as num?)?.toInt(),
                                       ),
                                     ),
                                   ),
